@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>極速傳檔 | 6位碼分享</title>
+    <style>
+        body { font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif; background-color: #f4f7f9; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .container { display: flex; gap: 25px; flex-wrap: wrap; justify-content: center; padding: 20px; max-width: 1000px; width: 100%; }
+        .card { background: white; padding: 40px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); width: 340px; text-align: center; border: 1px solid #eef2f6; }
+        h2 { margin-bottom: 10px; color: #2d3436; font-size: 22px; }
+        p { color: #636e72; font-size: 14px; margin-bottom: 25px; }
+        .upload-area { border: 2px dashed #dfe6e9; padding: 30px; border-radius: 12px; cursor: pointer; transition: all 0.3s; margin-bottom: 20px; background: #fafafa; }
+        .upload-area:hover { border-color: #ffca28; background: #fffdf5; }
+        button { background-color: #ffca28; color: #2d3436; border: none; padding: 14px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.2s; }
+        button:hover { background-color: #ffb300; transform: translateY(-1px); }
+        button:disabled { background-color: #eee; color: #aaa; cursor: not-allowed; transform: none; }
+        input[type="text"] { width: 100%; padding: 15px; border: 2px solid #dfe6e9; border-radius: 8px; font-size: 28px; text-align: center; margin-bottom: 20px; font-family: monospace; letter-spacing: 4px; }
+        input[type="text"]:focus { border-color: #ffca28; outline: none; background: #fffdf5; }
+        .result-box { margin-top: 25px; padding: 20px; background: #fff9e6; border-radius: 12px; border: 1px solid #ffeaa7; display: none; animation: fadeIn 0.5s; }
+        .share-code { font-size: 36px; font-weight: 900; color: #d35400; margin: 10px 0; letter-spacing: 6px; }
+        #status { font-size: 13px; margin-top: 15px; color: #0984e3; min-height: 1.2em; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <div style="font-size: 50px;">📤</div>
+        <h2>上傳檔案</h2>
+        <p>檔案將在 24 小時後自動失效</p>
+        <input type="file" id="fileBtn" style="display: none;">
+        <div class="upload-area" onclick="document.getElementById('fileBtn').click()">
+            <strong id="nameText">選擇或拖曳檔案</strong>
+        </div>
+        <button id="upAction" disabled>產生分享代碼</button>
+        <div id="result" class="result-box">
+            <div style="font-size: 14px; color: #7f8c8d;">您的分享碼：</div>
+            <div class="share-code" id="codeText">------</div>
+            <div style="font-size: 12px; color: #e67e22;">💡 告知對方此代碼即可下載</div>
+        </div>
+        <div id="status"></div>
+    </div>
+
+    <div class="card">
+        <div style="font-size: 50px;">📥</div>
+        <h2>接收檔案</h2>
+        <p>輸入 6 位數大寫分享碼</p>
+        <input type="text" id="inputCode" maxlength="6" placeholder="A1B2C3" autocomplete="off">
+        <button id="downAction">開始下載</button>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, doc, setDoc, getDoc, deleteDoc, Timestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+
+    // 使用你提供的 Config
+    const firebaseConfig = {
+        apiKey: "AIzaSyBCgoCQyf4TfC7sMEYNrfjAs5Hnw-DWipw",
+        authDomain: "file-share-a6202.firebaseapp.com",
+        projectId: "file-share-a6202",
+        storageBucket: "file-share-a6202.firebasestorage.app",
+        messagingSenderId: "358344980046",
+        appId: "1:358344980046:web:eb59cf82cc1b9afb86b51f",
+        measurementId: "G-0C9K3JZDLG"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const storage = getStorage(app);
+
+    const fileBtn = document.getElementById('fileBtn');
+    const upAction = document.getElementById('upAction');
+    const status = document.getElementById('status');
+
+    fileBtn.onchange = () => {
+        if(fileBtn.files[0]) {
+            document.getElementById('nameText').innerText = fileBtn.files[0].name;
+            upAction.disabled = false;
+        }
+    };
+
+    // 上傳邏輯
+    upAction.onclick = async () => {
+        const file = fileBtn.files[0];
+        const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+        upAction.disabled = true;
+        status.innerText = "🚀 正在傳輸檔案...";
+
+        try {
+            const sRef = ref(storage, `share/${code}_${file.name}`);
+            await uploadBytes(sRef, file);
+            const url = await getDownloadURL(sRef);
+
+            const exp = new Date();
+            exp.setHours(exp.getHours() + 24);
+
+            await setDoc(doc(db, "files", code), {
+                url: url,
+                name: file.name,
+                expiresAt: Timestamp.fromDate(exp)
+            });
+
+            document.getElementById('codeText').innerText = code;
+            document.getElementById('result').style.display = 'block';
+            status.innerText = "✅ 上傳成功！";
+        } catch (e) {
+            status.innerText = "❌ 錯誤: " + e.message;
+            upAction.disabled = false;
+        }
+    };
+
+    // 下載邏輯
+    document.getElementById('downAction').onclick = async () => {
+        const code = document.getElementById('inputCode').value.toUpperCase();
+        if(code.length !== 6) return alert("請輸入完整 6 位碼");
+
+        const btn = document.getElementById('downAction');
+        btn.disabled = true;
+        
+        try {
+            const dRef = doc(db, "files", code);
+            const snap = await getDoc(dRef);
+
+            if(snap.exists()) {
+                const data = snap.data();
+                if(Timestamp.now().toMillis() > data.expiresAt.toMillis()) {
+                    alert("⏳ 檔案已過期失效");
+                    await deleteDoc(dRef);
+                } else {
+                    // 使用下載連結
+                    const a = document.createElement('a');
+                    a.href = data.url;
+                    a.target = "_blank"; // 確保相容性
+                    a.click();
+                }
+            } else {
+                alert("🔎 找不到代碼，請確認是否輸入正確");
+            }
+        } catch (e) {
+            alert("錯誤: " + e.message);
+        } finally {
+            btn.disabled = false;
+        }
+    };
+</script>
+</body>
+  </html>
+  
